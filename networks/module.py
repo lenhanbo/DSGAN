@@ -4,6 +4,67 @@ from networks.block import Conv2dBlock, ActFirstResBlock, DeepBLSTM, DeepGRU, De
 from networks.utils import _len2mask, init_weights
 from networks.snake_conv import SnakeConv2d
 
+
+class ConvSnakeFusion(nn.Module):
+    def __init__(self, in_channels, out_channels, kernel_size=3):
+        super().__init__()
+        self.conv = nn.Conv2d(in_channels, out_channels, 3, padding=1)
+        self.snake = SnakeConv2d(in_channels, out_channels, kernel_size)
+        self.fuse = nn.Conv2d(2 * out_channels, out_channels, 1)
+
+    def forward(self, x):
+        return self.fuse(torch.cat((self.conv(x), self.snake(x)), dim=1))
+class HandwritingBackbone(nn.Sequential):
+    """CNN used by the writer classifier and the style encoder."""
+
+    @staticmethod
+    def head_channels(resolution, max_dim):
+        hidden = min(resolution * 8, max_dim)
+        return min(hidden * 2, max_dim), hidden
+
+    def __init__(self, resolution, max_dim, in_channel, norm, SN_param, dropout=0.0):
+        nf = resolution
+        cnn_f = [
+            # nn.ConstantPad2d(2, -1),
+            # Conv2dBlock(
+            #     in_channel, nf, 5, 1, 0,
+            #     norm="none",
+            #     activation="none",
+            # ),
+        ]
+
+        # if snake_mode != "baseline":
+        cnn_f.append(
+            ConvSnakeFusion(
+                in_channels=in_channel,
+                out_channels=nf,
+                # mode=snake_mode,
+                kernel_size=5,
+            )
+        )
+        for i in range(2):
+            nf_out = min([int(nf * 2), max_dim])
+            cnn_f += [ActFirstResBlock(nf, nf, None, 'lrelu', norm, sn=SN_param, dropout=dropout / 2)]
+            cnn_f += [nn.ReflectionPad2d((1, 1, 0, 0))]
+            cnn_f += [ActFirstResBlock(nf, nf_out, None, 'lrelu', norm, sn=SN_param, dropout=dropout / 2)]
+            cnn_f += [nn.ReflectionPad2d(1)]
+            cnn_f += [nn.MaxPool2d(kernel_size=3, stride=2)]
+            nf = min([nf_out, max_dim])
+
+        df = nf
+        for i in range(1):
+            df_out = min([int(df * 2), max_dim])
+            cnn_f += [ActFirstResBlock(df, df, None, 'lrelu', norm, sn=SN_param, dropout=dropout)]
+            cnn_f += [ActFirstResBlock(df, df_out, None, 'lrelu', norm, sn=SN_param, dropout=dropout)]
+            cnn_f += [nn.MaxPool2d(kernel_size=3, stride=2)]
+            df = min([df_out, max_dim])
+
+        df_out = min([int(df * 2), max_dim])
+        cnn_f += [ActFirstResBlock(df, df, None, 'lrelu', norm, sn=SN_param, dropout=dropout / 2)]
+        cnn_f += [ActFirstResBlock(df, df_out, None, 'lrelu', norm, sn=SN_param, dropout=dropout / 2)]
+        super().__init__(*cnn_f)
+
+
 class StyleEncoder(nn.Module):
     # style_dim: 96  resolution: 32  max_dim: 512  in_channel: 1  init: 'N02'  SN_param: false
     def __init__(self, style_dim=32, resolution=16, max_dim=256, in_channel=1, init='N02',
@@ -14,52 +75,17 @@ class StyleEncoder(nn.Module):
         self.share_wid = share_wid
         self.style_dim = style_dim
 
-        ######################################
-        # Construct Backbone
-        ######################################
-        nf = resolution
-        cnn_f = [nn.ConstantPad2d(2, -1),
-                 Conv2dBlock(in_channel, nf, 5, 1, 0,
-                             norm='none',
-                             activation='none')]
-        for i in range(2):
-            nf_out = min([int(nf * 2), max_dim])
-            cnn_f += [ActFirstResBlock(nf, nf, None, 'lrelu', norm, sn=SN_param)]
-            cnn_f += [nn.ReflectionPad2d((1, 1, 0, 0))]
-            cnn_f += [ActFirstResBlock(nf, nf_out, None, 'lrelu', norm, sn=SN_param)]
-            cnn_f += [nn.ReflectionPad2d(1)]
-            cnn_f += [nn.MaxPool2d(kernel_size=3, stride=2)]
-            nf = min([nf_out, max_dim])
+        self.cnn_backbone = None
+        if not share_wid:
+            self.cnn_backbone = HandwritingBackbone(resolution, max_dim, in_channel, norm, SN_param)
+        df_out, df = HandwritingBackbone.head_channels(resolution, max_dim)
+        # if snake_mode == "baseline":
+        #     self.style_snake = nn.Identity()
+        # elif snake_mode in {"fixed_snake", "dsconv"}:
+        #     self.style_snake = SnakeConv2d(channels=df_out, mode=snake_mode, kernel_size=3)
+        # else:
+        #     raise ValueError(f"Unknown encoder snake_mode: {snake_mode}")
 
-        df = nf
-        for i in range(1):
-            df_out = min([int(df * 2), max_dim])
-            cnn_f += [ActFirstResBlock(df, df, None, 'lrelu', norm, sn=SN_param)]
-            cnn_f += [ActFirstResBlock(df, df_out, None, 'lrelu', norm, sn=SN_param)]
-            cnn_f += [nn.MaxPool2d(kernel_size=3, stride=2)]
-            df = min([df_out, max_dim])
-
-        df_out = min([int(df * 2), max_dim])
-        cnn_f += [ActFirstResBlock(df, df, None, 'lrelu', norm, sn=SN_param)]
-        cnn_f += [ActFirstResBlock(df, df_out, None, 'lrelu', norm, sn=SN_param)]
-        self.cnn_backbone = nn.Sequential(*cnn_f)
-        # snake
-        if snake_mode == "baseline":
-            self.style_snake = nn.Identity()
-        elif snake_mode in {"fixed_snake", "dsconv"}:
-            self.style_snake = SnakeConv2d(
-                channels=df_out,
-                mode=snake_mode,
-                kernel_size=3,
-            )
-        else:
-            raise ValueError(f"Unknown encoder snake_mode: {snake_mode}")
-
-        # df_out = max_dim
-        # df = max_dim // 2
-        ######################################
-        # Construct StyleEncoder
-        ######################################
         cnn_e = [nn.ReflectionPad2d((1, 1, 0, 0)),
                  Conv2dBlock(df_out, df, 3, 2, 0,
                              norm=norm,
@@ -81,8 +107,8 @@ class StyleEncoder(nn.Module):
         if init != 'none':
             init_weights(self, init)
 
-        if snake_mode == "dsconv":
-            self.style_snake.reset_offsets()
+        # if snake_mode == "dsconv":
+        #     self.style_snake.reset_offsets()
 
     def forward(self, img, img_len, wid_cnn_backbone=None, vae_mode=False):
         if self.share_wid:
@@ -90,8 +116,8 @@ class StyleEncoder(nn.Module):
         else:
             feat = self.cnn_backbone(img)
 
-        feat = self.style_snake(feat) 
-        
+        # feat = self.style_snake(feat) 
+
         img_len = img_len // self.reduce_len_scale
         out_e = self.cnn_wid(feat).squeeze(-2)
         img_len_mask = _len2mask(img_len, out_e.size(-1)).unsqueeze(1).float().detach()
@@ -120,35 +146,8 @@ class WriterIdentifier(nn.Module):
         super(WriterIdentifier, self).__init__()
         self.reduce_len_scale = 16
 
-        ######################################
-        # Construct Backbone
-        ######################################
-        nf = resolution
-        cnn_f = [nn.ConstantPad2d(2, -1),
-                 Conv2dBlock(in_channel, nf, 5, 1, 0,
-                             norm='none',
-                             activation='none')]
-        for i in range(2):
-            nf_out = min([int(nf * 2), max_dim])
-            cnn_f += [ActFirstResBlock(nf, nf, None, 'lrelu', norm, sn=SN_param, dropout=dropout / 2)]
-            cnn_f += [nn.ReflectionPad2d((1, 1, 0, 0))]
-            cnn_f += [ActFirstResBlock(nf, nf_out, None, 'lrelu', norm, sn=SN_param, dropout=dropout / 2)]
-            cnn_f += [nn.ReflectionPad2d(1)]
-            cnn_f += [nn.MaxPool2d(kernel_size=3, stride=2)]
-            nf = min([nf_out, max_dim])
-
-        df = nf
-        for i in range(1):
-            df_out = min([int(df * 2), max_dim])
-            cnn_f += [ActFirstResBlock(df, df, None, 'lrelu', norm, sn=SN_param, dropout=dropout)]
-            cnn_f += [ActFirstResBlock(df, df_out, None, 'lrelu', norm, sn=SN_param, dropout=dropout)]
-            cnn_f += [nn.MaxPool2d(kernel_size=3, stride=2)]
-            df = min([df_out, max_dim])
-
-        df_out = min([int(df * 2), max_dim])
-        cnn_f += [ActFirstResBlock(df, df, None, 'lrelu', norm, sn=SN_param, dropout=dropout / 2)]
-        cnn_f += [ActFirstResBlock(df, df_out, None, 'lrelu', norm, sn=SN_param, dropout=dropout / 2)]
-        self.cnn_backbone = nn.Sequential(*cnn_f)
+        self.cnn_backbone = HandwritingBackbone(resolution, max_dim, in_channel, norm, SN_param, dropout)
+        df_out, df = HandwritingBackbone.head_channels(resolution, max_dim)
 
         ######################################
         # Construct WriterIdentifier

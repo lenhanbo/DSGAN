@@ -84,7 +84,6 @@ GenModel:
   one_hot: true
   first_layer: true
   one_hot_k: 1
-  snake_mode: baseline
 
 
 DiscModel:
@@ -127,7 +126,6 @@ EncModel:
   norm: 'bn'
   SN_param: false
   share_wid: true
-  snake_mode: dsconv
 
 
 WidModel:
