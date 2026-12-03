@@ -24,21 +24,12 @@ class HandwritingBackbone(nn.Sequential):
 
     def __init__(self, resolution, max_dim, in_channel, norm, SN_param, dropout=0.0):
         nf = resolution
-        cnn_f = [
-            # nn.ConstantPad2d(2, -1),
-            # Conv2dBlock(
-            #     in_channel, nf, 5, 1, 0,
-            #     norm="none",
-            #     activation="none",
-            # ),
-        ]
+        cnn_f = []
 
-        # if snake_mode != "baseline":
         cnn_f.append(
             ConvSnakeFusion(
                 in_channels=in_channel,
                 out_channels=nf,
-                # mode=snake_mode,
                 kernel_size=5,
             )
         )
@@ -68,7 +59,7 @@ class HandwritingBackbone(nn.Sequential):
 class StyleEncoder(nn.Module):
     # style_dim: 96  resolution: 32  max_dim: 512  in_channel: 1  init: 'N02'  SN_param: false
     def __init__(self, style_dim=32, resolution=16, max_dim=256, in_channel=1, init='N02',
-                 SN_param=False, norm='none', share_wid=True, snake_mode ='baseline'):
+                 SN_param=False, norm='none', share_wid=True):
 
         super(StyleEncoder, self).__init__()
         self.reduce_len_scale = 16
@@ -79,13 +70,7 @@ class StyleEncoder(nn.Module):
         if not share_wid:
             self.cnn_backbone = HandwritingBackbone(resolution, max_dim, in_channel, norm, SN_param)
         df_out, df = HandwritingBackbone.head_channels(resolution, max_dim)
-        # if snake_mode == "baseline":
-        #     self.style_snake = nn.Identity()
-        # elif snake_mode in {"fixed_snake", "dsconv"}:
-        #     self.style_snake = SnakeConv2d(channels=df_out, mode=snake_mode, kernel_size=3)
-        # else:
-        #     raise ValueError(f"Unknown encoder snake_mode: {snake_mode}")
-
+        
         cnn_e = [nn.ReflectionPad2d((1, 1, 0, 0)),
                  Conv2dBlock(df_out, df, 3, 2, 0,
                              norm=norm,
@@ -107,8 +92,6 @@ class StyleEncoder(nn.Module):
         if init != 'none':
             init_weights(self, init)
 
-        # if snake_mode == "dsconv":
-        #     self.style_snake.reset_offsets()
 
     def forward(self, img, img_len, wid_cnn_backbone=None, vae_mode=False):
         if self.share_wid:
