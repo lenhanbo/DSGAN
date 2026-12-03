@@ -113,6 +113,9 @@ class Hdf5Dataset(Dataset):
 
 
 def get_dataset(name, split):
+    if name == 'spisgan_iam':
+        from lib.spisgan import SpiSGANHDF5Dataset
+        return SpiSGANHDF5Dataset(os.environ.get('SPISGAN_ROOT', './data'), split)
     tag = '_'.join(name.split('_')[:2])
     alphabet_key = 'rimes_word' if tag.startswith('rimes') else 'all'
     transforms = [ToTensor(), Normalize([0.5], [0.5])]

@@ -2,12 +2,12 @@ import torch
 from torch import nn
 from networks.block import Conv2dBlock, ActFirstResBlock, DeepBLSTM, DeepGRU, DeepLSTM
 from networks.utils import _len2mask, init_weights
-
+from networks.snake_conv import SnakeConv2d
 
 class StyleEncoder(nn.Module):
     # style_dim: 96  resolution: 32  max_dim: 512  in_channel: 1  init: 'N02'  SN_param: false
     def __init__(self, style_dim=32, resolution=16, max_dim=256, in_channel=1, init='N02',
-                 SN_param=False, norm='none', share_wid=True):
+                 SN_param=False, norm='none', share_wid=True, snake_mode ='baseline'):
 
         super(StyleEncoder, self).__init__()
         self.reduce_len_scale = 16
@@ -43,6 +43,18 @@ class StyleEncoder(nn.Module):
         cnn_f += [ActFirstResBlock(df, df, None, 'lrelu', norm, sn=SN_param)]
         cnn_f += [ActFirstResBlock(df, df_out, None, 'lrelu', norm, sn=SN_param)]
         self.cnn_backbone = nn.Sequential(*cnn_f)
+        # snake
+        if snake_mode == "baseline":
+            self.style_snake = nn.Identity()
+        elif snake_mode in {"fixed_snake", "dsconv"}:
+            self.style_snake = SnakeConv2d(
+                channels=df_out,
+                mode=snake_mode,
+                kernel_size=3,
+            )
+        else:
+            raise ValueError(f"Unknown encoder snake_mode: {snake_mode}")
+
         # df_out = max_dim
         # df = max_dim // 2
         ######################################
@@ -66,6 +78,11 @@ class StyleEncoder(nn.Module):
 
         torch.nn.init.constant_(self.logvar.weight.data, 0.)
         torch.nn.init.constant_(self.logvar.bias.data, -10.)
+        if init != 'none':
+            init_weights(self, init)
+
+        if snake_mode == "dsconv":
+            self.style_snake.reset_offsets()
 
     def forward(self, img, img_len, wid_cnn_backbone=None, vae_mode=False):
         if self.share_wid:
@@ -73,6 +90,8 @@ class StyleEncoder(nn.Module):
         else:
             feat = self.cnn_backbone(img)
 
+        feat = self.style_snake(feat) 
+        
         img_len = img_len // self.reduce_len_scale
         out_e = self.cnn_wid(feat).squeeze(-2)
         img_len_mask = _len2mask(img_len, out_e.size(-1)).unsqueeze(1).float().detach()

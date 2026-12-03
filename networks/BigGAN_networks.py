@@ -9,7 +9,7 @@ import torch.nn.functional as F
 
 from . import BigGAN_layers as layers
 from networks.utils import init_weights, _len2mask, make_one_hot
-
+from networks.snake_conv import SnakeConv2d
 # Architectures for G
 # Attention is passed in in the format '32_64' to mean applying an attention
 # block at both resolution 32x32 and 64x64. Just '64' will apply at 64x64.
@@ -37,7 +37,7 @@ class Generator(nn.Module):
                  G_activation=nn.ReLU(inplace=False),
                  BN_eps=1e-5, SN_eps=1e-12, G_fp16=False,
                  init='ortho', G_param='SN', norm_style='bn', bn_linear='embed', input_nc=3,
-                 one_hot=False, first_layer=False, one_hot_k=1):
+                 one_hot=False, first_layer=False, one_hot_k=1, snake_mode ='baseline'):
         super(Generator, self).__init__()
         dim_z = style_dim
         self.name = 'G'
@@ -219,7 +219,28 @@ class Generator(nn.Module):
 
         # Turn self.blocks into a ModuleList so that it's all properly registered.
         self.blocks = nn.ModuleList([nn.ModuleList(block) for block in self.blocks])
+        ## snake conv
+        if snake_mode not in {"baseline", "fixed_snake", "dsconv"}:
+            raise ValueError(f"Unknown snake_mode: {snake_mode}")
 
+        if snake_mode != "baseline":
+            block_index = 1
+            channels = self.arch["out_channels"][block_index]
+
+            sn_kwargs = None
+            if G_param == "SN":
+                sn_kwargs = {
+                    "num_svs": num_G_SVs,
+                    "num_itrs": num_G_SV_itrs,
+                    "eps": self.SN_eps,
+                }
+
+            self.blocks[block_index][0].conv2 = SnakeConv2d(
+                channels=channels,
+                mode=snake_mode,
+                kernel_size=5,
+                sn_kwargs=sn_kwargs,
+            )
         # output layer: batchnorm-relu-conv.
         # Consider using a non-spectral conv here
         self.output_layer = nn.Sequential(layers.bn(self.arch['out_channels'][-1],
@@ -231,6 +252,8 @@ class Generator(nn.Module):
         # Initialize weights. Optionally skip init for testing.
         if self.init != 'none':
             self = init_weights(self, self.init)
+        if snake_mode == "dsconv":
+            self.blocks[1][0].conv2.reset_offsets() 
 
     # Note on this forward function: we pass in a y vector which has
     # already been passed through G.shared to enable easy class-wise

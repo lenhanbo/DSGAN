@@ -34,6 +34,8 @@ class BaseModel(object):
         self.logger = None
         self.writer = None
         alphabet_key = 'rimes_word' if opt.dataset.startswith('rimes') else 'all'
+        if opt.dataset == 'spisgan_iam':
+            alphabet_key = opt.dataset
         self.alphabet = Alphabets[alphabet_key]
         self.label_converter = strLabelConverter(alphabet_key)
         self.collect_fn = get_collect_fn(opt.training.sort_input)
@@ -170,7 +172,7 @@ class AdversarialModel(BaseModel):
         )
 
         self.tst_loader = DataLoader(
-            get_dataset(opt.dataset, opt.valid.dset_split),
+            get_dataset(opt.dataset, opt.training.get('preview_split', opt.valid.dset_split)),
             batch_size=opt.training.eval_batch_size // 2,
             shuffle=True,
             collate_fn=self.collect_fn
@@ -392,7 +394,7 @@ class AdversarialModel(BaseModel):
                     os.makedirs(ckpt_root)
 
                 self.save('last', epoch)
-                if epoch >= self.opt.training.start_save_epoch_val and \
+                if self.opt.training.get('validate_during_training', True) and epoch >= self.opt.training.start_save_epoch_val and \
                         epoch % self.opt.training.save_epoch_val == 0:
                     self.print('Calculate FID_KID')
                     scores = self.validate()
