@@ -10,7 +10,7 @@ training:
   dset_split: 'train'
   preview_split: 'train'
   validate_during_training: false
-  epochs: 70
+  epochs: 20
   lr_policy: 'linear'
   start_decay_epoch: 25
   n_epochs_decay: 45
