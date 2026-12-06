@@ -128,7 +128,7 @@ def main():
     if args.hf_repo:
         from huggingface_hub import hf_hub_download
 
-        download_args = {"repo_id": args.hf_repo, "repo_type": "model",
+        download_args = {"repo_id": args.hf_repo, "repo_type": "dataset",
                          "revision": args.hf_revision}
         checkpoint = Path(hf_hub_download(filename=args.hf_filename, **download_args))
         if args.hf_config:

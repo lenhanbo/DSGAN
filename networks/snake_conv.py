@@ -13,6 +13,7 @@ class SnakeConv2d(nn.Module):
         kernel_size=5,
         sn_kwargs=None
     ):
+
         super().__init__()
 
         if kernel_size < 3 or kernel_size % 2 == 0:
