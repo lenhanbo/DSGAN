@@ -1,6 +1,6 @@
 import torch
 from torch import nn
-from networks.block import Conv2dBlock, ActFirstResBlock, DeepBLSTM, DeepGRU, DeepLSTM
+from networks.block import Conv2dBlock, ActFirstResBlock, DeepBLSTM, DeepGRU, DeepLSTM, ActFirstFusionResBlock
 from networks.utils import _len2mask, init_weights
 from networks.snake_conv import SnakeConv2d
 
@@ -35,7 +35,9 @@ class HandwritingBackbone(nn.Sequential):
         )
         for i in range(2):
             nf_out = min([int(nf * 2), max_dim])
-            cnn_f += [ActFirstResBlock(nf, nf, None, 'lrelu', norm, sn=SN_param, dropout=dropout / 2)]
+            cnn_f +=[ActFirstFusionResBlock(nf, nf_out, None, "lrelu", norm,
+                       sn=SN_param, dropout=dropout / 2)]
+            # cnn_f += [ActFirstResBlock(nf, nf, None, 'lrelu', norm, sn=SN_param, dropout=dropout / 2)]
             cnn_f += [nn.ReflectionPad2d((1, 1, 0, 0))]
             cnn_f += [ActFirstResBlock(nf, nf_out, None, 'lrelu', norm, sn=SN_param, dropout=dropout / 2)]
             cnn_f += [nn.ReflectionPad2d(1)]

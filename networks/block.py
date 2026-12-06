@@ -70,7 +70,35 @@ class ActFirstResBlock(nn.Module):
         dx = self.conv_1(dx)
         out = x_s + dx
         return out
+class ActFirstFusionResBlock(ActFirstResBlock):
+    def __init__(
+        self, fin, fout, fhid=None,
+        activation="lrelu", norm="bn", pad_type="reflect",
+        sn=False, dropout=0.0, kernel_size=3,
+    ):
+        super().__init__(
+            fin, fout, fhid, activation, norm, pad_type, sn, dropout
+        )
 
+        original = self.conv_1
+        fusion = ConvSnakeFusion(
+            in_channels=self.fhid,
+            out_channels=fout,
+            kernel_size=kernel_size,
+        )
+
+        if sn:
+            for projection in (
+                fusion.conv, fusion.snake.horizontal,
+                fusion.snake.vertical, fusion.fuse,
+            ):
+                nn.utils.spectral_norm(projection)
+
+        self.conv_1 = nn.Sequential(
+            original.activation if original.activation is not None else nn.Identity(),
+            fusion,
+            original.norm if original.norm is not None else nn.Identity(),
+        )
 
 class TimeBlock(nn.Module):
     def __init__(self, block):
