@@ -1,6 +1,6 @@
 import torch
 from torch import nn
-from networks.block import Conv2dBlock, ActFirstResBlock, DeepBLSTM, DeepGRU, DeepLSTM, ActFirstFusionResBlock
+from networks.block import Conv2dBlock, ActFirstResBlock, DeepBLSTM, DeepGRU, DeepLSTM, ActFirstFusionResBlock, ConvSnakeFusion
 from networks.utils import _len2mask, init_weights
 from networks.snake_conv import SnakeConv2d
 
