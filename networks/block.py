@@ -3,7 +3,7 @@ import torch.nn.functional as F
 from torch import nn
 import math
 from torch.nn.utils.rnn import pack_padded_sequence, pad_packed_sequence
-
+from networks.snake_conv import SnakeConv2d
 
 class ResBlocks(nn.Module):
     def __init__(self, num_blocks, dim, norm, activation, pad_type):

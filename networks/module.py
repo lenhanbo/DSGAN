@@ -26,7 +26,7 @@ class HandwritingBackbone(nn.Sequential):
         )
         for i in range(2):
             nf_out = min([int(nf * 2), max_dim])
-            cnn_f +=[ActFirstFusionResBlock(nf, nf_out, None, "lrelu", norm,
+            cnn_f +=[ActFirstFusionResBlock(nf, nf, None, "lrelu", norm,
                        sn=SN_param, dropout=dropout / 2)]
             # cnn_f += [ActFirstResBlock(nf, nf, None, 'lrelu', norm, sn=SN_param, dropout=dropout / 2)]
             cnn_f += [nn.ReflectionPad2d((1, 1, 0, 0))]
