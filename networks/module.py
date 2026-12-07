@@ -5,15 +5,6 @@ from networks.utils import _len2mask, init_weights
 from networks.snake_conv import SnakeConv2d
 
 
-class ConvSnakeFusion(nn.Module):
-    def __init__(self, in_channels, out_channels, kernel_size=3):
-        super().__init__()
-        self.conv = nn.Conv2d(in_channels, out_channels, 3, padding=1)
-        self.snake = SnakeConv2d(in_channels, out_channels, kernel_size)
-        self.fuse = nn.Conv2d(2 * out_channels, out_channels, 1)
-
-    def forward(self, x):
-        return self.fuse(torch.cat((self.conv(x), self.snake(x)), dim=1))
 class HandwritingBackbone(nn.Sequential):
     """CNN used by the writer classifier and the style encoder."""
 
