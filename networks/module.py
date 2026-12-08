@@ -15,26 +15,36 @@ class HandwritingBackbone(nn.Sequential):
 
     def __init__(self, resolution, max_dim, in_channel, norm, SN_param, dropout=0.0):
         nf = resolution
-        cnn_f = []
+        cnn_f = [
+            nn.ConstantPad2d(2, -1),
+            Conv2dBlock(in_channel, nf, 5, 1, 0, norm="none", activation="none"),
+        ]
 
-        cnn_f.append(
-            ConvSnakeFusion(
-                in_channels=in_channel,
-                out_channels=nf,
-                kernel_size=5,
-            )
-        )
         for i in range(2):
-            nf_out = min([int(nf * 2), max_dim])
-            cnn_f +=[ActFirstFusionResBlock(nf, nf, None, "lrelu", norm,
-                       sn=SN_param, dropout=dropout / 2)]
-            # cnn_f += [ActFirstResBlock(nf, nf, None, 'lrelu', norm, sn=SN_param, dropout=dropout / 2)]
-            cnn_f += [nn.ReflectionPad2d((1, 1, 0, 0))]
-            cnn_f += [ActFirstResBlock(nf, nf_out, None, 'lrelu', norm, sn=SN_param, dropout=dropout / 2)]
-            cnn_f += [nn.ReflectionPad2d(1)]
-            cnn_f += [nn.MaxPool2d(kernel_size=3, stride=2)]
-            nf = min([nf_out, max_dim])
+            nf_out = min(nf * 2, max_dim)
 
+            if i == 0:
+                block = ActFirstFusionResBlock(
+                    nf, nf, nf, "lrelu", norm,
+                    sn=SN_param, dropout=dropout / 2, kernel_size=7,
+                )
+            else:
+                block = ActFirstResBlock(
+                    nf, nf, None, "lrelu", norm,
+                    sn=SN_param, dropout=dropout / 2,
+                )
+
+            cnn_f.append(block)
+            cnn_f += [
+                nn.ReflectionPad2d((1, 1, 0, 0)),
+                ActFirstResBlock(
+                    nf, nf_out, None, "lrelu", norm,
+                    sn=SN_param, dropout=dropout / 2,
+                ),
+                nn.ReflectionPad2d(1),
+                nn.MaxPool2d(kernel_size=3, stride=2),
+            ]
+            nf = nf_out
         df = nf
         for i in range(1):
             df_out = min([int(df * 2), max_dim])
