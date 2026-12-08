@@ -236,7 +236,7 @@ class Generator(nn.Module):
         self.blocks[block_index][0].conv2 = SnakeConv2d(
             in_channels = channels,
             out_channels=channels,
-            kernel_size=5,
+            kernel_size=7,
             sn_kwargs=sn_kwargs,
         )
         # output layer: batchnorm-relu-conv.

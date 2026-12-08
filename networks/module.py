@@ -29,10 +29,15 @@ class HandwritingBackbone(nn.Sequential):
                     sn=SN_param, dropout=dropout / 2, kernel_size=7,
                 )
             else:
-                block = ActFirstResBlock(
-                    nf, nf, None, "lrelu", norm,
-                    sn=SN_param, dropout=dropout / 2,
+                block = ActFirstFusionResBlock(
+                    nf, nf, nf, "lrelu", norm,
+                    sn=SN_param, dropout=dropout / 2, kernel_size=5,
                 )
+            # else:
+            #     block = ActFirstResBlock(
+            #         nf, nf, None, "lrelu", norm,
+            #         sn=SN_param, dropout=dropout / 2,
+            #     )
 
             cnn_f.append(block)
             cnn_f += [
